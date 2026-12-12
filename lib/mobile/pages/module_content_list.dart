@@ -617,22 +617,126 @@ class _ModuleContentListState extends State<ModuleContentList>
         (_showExtendAreaLangYear && _selectedLang != '全部' ? 1 : 0) +
         (_showExtendAreaLangYear && _selectedYear != '全部' ? 1 : 0);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
+    Widget quickChip(String text, bool selected, VoidCallback onTap) {
+      final cs = Theme.of(context).colorScheme;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
+              color: selected
+                  ? cs.primary
+                  : (Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : const Color(0xFFF5F5F5)),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: selected
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onSurface,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final classOptions = _extendOptions['class'] ?? const <String>[];
+    final showClassChips = classOptions.isNotEmpty;
+    final sortOptions = <MapEntry<String, String>>[
+      if (isComic) ...comicSorts.entries,
+    ];
+
+    return SizedBox(
+      height: 42,
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              activeCount == 0 ? '全部' : '已选 $activeCount 项',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                quickChip(
+                  '全部',
+                  _selectedClass == '全部' &&
+                      _selectedSort == 'new' &&
+                      !(_sortExplicitlySelected && isComic) &&
+                      _selectedArea == '全部' &&
+                      _selectedLang == '全部' &&
+                      _selectedYear == '全部',
+                  () {
+                    setState(() {
+                      _selectedArea = '全部';
+                      _selectedLang = '全部';
+                      _selectedYear = '全部';
+                      _selectedClass = '全部';
+                      _selectedSort = 'new';
+                      _sortExplicitlySelected = false;
+                    });
+                    _load(refresh: true);
+                  },
+                ),
+                for (final e in sortOptions)
+                  quickChip(
+                    e.value,
+                    _selectedSort == e.key &&
+                        (_sortExplicitlySelected || e.key == 'new'
+                            ? _selectedSort == e.key
+                            : false),
+                    () {
+                      setState(() {
+                        _selectedSort = e.key;
+                        _sortExplicitlySelected = true;
+                      });
+                      _load(refresh: true);
+                    },
+                  ),
+                if (showClassChips)
+                  for (final c in classOptions.take(12))
+                    quickChip(c, _selectedClass == c, () {
+                      setState(
+                        () => _selectedClass = _selectedClass == c ? '全部' : c,
+                      );
+                      _load(refresh: true);
+                    }),
+              ],
             ),
           ),
-          TextButton.icon(
-            icon: const Icon(Icons.filter_list_rounded, size: 18),
-            label: Text(activeCount == 0 ? '筛选' : '筛选 $activeCount'),
-            onPressed: openFilterSheet,
+          GestureDetector(
+            onTap: openFilterSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.tune_rounded,
+                    size: 18,
+                    color: activeCount > 0
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.grey,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    '筛选',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: activeCount > 0
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),

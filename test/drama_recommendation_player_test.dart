@@ -33,7 +33,8 @@ void main() {
       expect(feed, isNot(contains('BannerWidget')));
       expect(feed, isNot(contains('_buildCategoryGrid')));
       expect(feed, isNot(contains('_buildTopBar')));
-      expect(feed, isNot(contains('_buildCategoryTabs')));
+      // 推荐(feed)模式顶部需要分类/推荐切换入口（悬浮覆盖，不替换全屏播放器）
+      expect(feed, contains('_buildCategoryTabs'));
 
       expect(source, isNot(contains('BannerWidget')));
       expect(source, isNot(contains('BannerModel')));

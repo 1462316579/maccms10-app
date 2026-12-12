@@ -375,9 +375,8 @@ class _DramaPageState extends State<DramaPage> {
   }
 
   Widget _buildFeed(BuildContext context) {
-    // 短剧推荐不是普通列表页：这里是全屏短剧播放器；
-    // 不挂轮播、不挂页面头部/分类外层，保留完整 PageView 播放体验。
-    return _items.isEmpty && !_loading
+    // 短剧推荐是全屏播放器；顶部叠加分类/推荐栏，方便切换到分类筛选。
+    final feed = _items.isEmpty && !_loading
         ? const GlassEmpty(message: '暂无短剧')
         : PageView.builder(
             controller: _feedController,
@@ -467,6 +466,27 @@ class _DramaPageState extends State<DramaPage> {
               );
             },
           );
+    return Stack(
+      children: [
+        Positioned.fill(child: feed),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Container(
+            padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xAA000000), Color(0x00000000)],
+              ),
+            ),
+            child: _buildCategoryTabs(dark: true),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildCategoryGrid(BuildContext context) {

@@ -40,7 +40,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('全部'), findsWidgets);
     expect(find.text('筛选'), findsOneWidget);
 
     await tester.tap(find.text('筛选'));
@@ -49,10 +49,10 @@ void main() {
 
     expect(find.text('全部筛选'), findsOneWidget);
     expect(find.text('排序'), findsOneWidget);
-    expect(find.text('最新'), findsOneWidget);
-    expect(find.text('最热'), findsOneWidget);
-    expect(find.text('高分'), findsOneWidget);
-    expect(find.text('评论最多'), findsOneWidget);
+    expect(find.text('最新'), findsWidgets);
+    expect(find.text('最热'), findsWidgets);
+    expect(find.text('高分'), findsWidgets);
+    expect(find.text('评论最多'), findsWidgets);
     expect(find.text('重置'), findsOneWidget);
     expect(find.text('确定'), findsOneWidget);
     expect(find.byType(Wrap), findsWidgets);
@@ -75,8 +75,8 @@ void main() {
 
     expect(find.text('全部筛选'), findsOneWidget);
     expect(find.text('排序'), findsOneWidget);
-    expect(find.text('最新'), findsOneWidget);
-    expect(find.text('最热'), findsOneWidget);
+    expect(find.text('最新'), findsWidgets);
+    expect(find.text('最热'), findsWidgets);
     expect(find.text('连载'), findsNothing);
     expect(find.text('完结'), findsNothing);
     expect(find.text('重置'), findsOneWidget);

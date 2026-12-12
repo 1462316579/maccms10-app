@@ -877,24 +877,100 @@ class _ClassifyMorePageState extends State<ClassifyMorePage> {
       if (_selectedSort != 'new') sorts[_selectedSort] ?? _selectedSort,
     ];
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    final classOptions = _extendOptions['class'] ?? const <String>[];
+    Widget qChip(String text, bool selected, VoidCallback onTap) {
+      final cs = Theme.of(context).colorScheme;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
+              color: selected
+                  ? cs.primary
+                  : (Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : const Color(0xFFF5F5F5)),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: selected
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onSurface,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 42,
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              activeLabels.isEmpty ? '全部' : activeLabels.join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              children: [
+                qChip('全部', activeLabels.isEmpty, () {
+                  setState(() {
+                    _selectedClass = '全部';
+                    _selectedArea = '全部';
+                    _selectedYear = '全部';
+                    _selectedLang = '全部';
+                    _selectedSort = 'new';
+                  });
+                  _fetchVideos();
+                }),
+                for (final e in sorts.entries)
+                  qChip(e.value, _selectedSort == e.key, () {
+                    setState(() => _selectedSort = e.key);
+                    _fetchVideos();
+                  }),
+                for (final c in classOptions.take(10))
+                  qChip(c, _selectedClass == c, () {
+                    setState(
+                      () => _selectedClass = _selectedClass == c ? '全部' : c,
+                    );
+                    _fetchVideos();
+                  }),
+              ],
             ),
           ),
-          TextButton.icon(
-            icon: const Icon(Icons.filter_list_rounded, size: 18),
-            label: Text(
-              activeLabels.isEmpty ? '筛选' : '筛选 ${activeLabels.length}',
+          GestureDetector(
+            onTap: openFilterSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.tune_rounded,
+                    size: 18,
+                    color: activeLabels.isNotEmpty
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.grey,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    '筛选',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: activeLabels.isNotEmpty
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            onPressed: openFilterSheet,
           ),
         ],
       ),
@@ -1556,24 +1632,100 @@ class _ClassifyWithFilterModuleState extends State<ClassifyWithFilterModule>
       if (_selectedSort != 'new') sorts[_selectedSort] ?? _selectedSort,
     ];
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    final classOptions = _extendOptions['class'] ?? const <String>[];
+    Widget qChip(String text, bool selected, VoidCallback onTap) {
+      final cs = Theme.of(context).colorScheme;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
+              color: selected
+                  ? cs.primary
+                  : (Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : const Color(0xFFF5F5F5)),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: selected
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onSurface,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 42,
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              activeLabels.isEmpty ? '全部' : activeLabels.join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              children: [
+                qChip('全部', activeLabels.isEmpty, () {
+                  setState(() {
+                    _selectedClass = '全部';
+                    _selectedArea = '全部';
+                    _selectedYear = '全部';
+                    _selectedLang = '全部';
+                    _selectedSort = 'new';
+                  });
+                  _fetchVideos();
+                }),
+                for (final e in sorts.entries)
+                  qChip(e.value, _selectedSort == e.key, () {
+                    setState(() => _selectedSort = e.key);
+                    _fetchVideos();
+                  }),
+                for (final c in classOptions.take(10))
+                  qChip(c, _selectedClass == c, () {
+                    setState(
+                      () => _selectedClass = _selectedClass == c ? '全部' : c,
+                    );
+                    _fetchVideos();
+                  }),
+              ],
             ),
           ),
-          TextButton.icon(
-            icon: const Icon(Icons.filter_list_rounded, size: 18),
-            label: Text(
-              activeLabels.isEmpty ? '筛选' : '筛选 ${activeLabels.length}',
+          GestureDetector(
+            onTap: openFilterSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.tune_rounded,
+                    size: 18,
+                    color: activeLabels.isNotEmpty
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.grey,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    '筛选',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: activeLabels.isNotEmpty
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            onPressed: openFilterSheet,
           ),
         ],
       ),
