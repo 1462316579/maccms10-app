@@ -927,10 +927,11 @@ class _VideoDetailPageState extends State<VideoDetailPage>
         _errorMessage = null;
       });
 
-      // 获取视频详情数据
+      // 获取视频详情数据（加总超时，避免请求悬挂导致页面一直 loading）
       final dynamic result = await MobileApi.instance
           .fetchDetail(widget.vodId)
-          .then((detail) => detail.raw);
+          .then((detail) => detail.raw)
+          .timeout(const Duration(seconds: 20));
 
       if (!mounted) return;
 
