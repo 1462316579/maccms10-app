@@ -80,6 +80,10 @@ class _MobileShellState extends State<MobileShell> with WidgetsBindingObserver {
 
   Future<void> _loadModules() async {
     try {
+      // 确保 token 已恢复，避免模块配置请求缺少认证导致底部导航缺失
+      await Session.initReady.timeout(const Duration(seconds: 6));
+    } catch (_) {}
+    try {
       final modules = await MobileApi.instance.fetchModuleConfig();
       if (!mounted) return;
       setState(() {

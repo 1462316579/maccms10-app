@@ -40,21 +40,10 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _boot() async {
-    // Session 初始化（token 恢复）完成后再请求模块配置，
-    // 否则 API 调用缺少 token，模块配置会失败导致底部导航缺失。
+    // 广告初始化；启动图只来自后端自定义广告 position=6。
+    // 不在这里阻塞首页：无广告时立即进入 MobileShell，模块配置由 MobileShell 自行加载。
     try {
-      await Session.initReady.timeout(const Duration(seconds: 6));
-    } catch (_) {}
-
-    _modulesFuture = MobileApi.instance
-        .fetchModuleConfig()
-        .timeout(const Duration(seconds: 6))
-        .then<Map<String, bool>?>((v) => v)
-        .catchError((_) => null);
-
-    // 广告初始化与模块配置并行；启动图只来自后端自定义广告 position=6。
-    try {
-      await AdsManager.instance.init().timeout(const Duration(seconds: 6));
+      await AdsManager.instance.init().timeout(const Duration(seconds: 3));
     } catch (_) {}
 
     if (!mounted || _navigated) return;
@@ -73,12 +62,6 @@ class _SplashPageState extends State<SplashPage> {
       return;
     }
 
-    try {
-      _modules = await _modulesFuture;
-    } catch (_) {
-      _modules = null;
-    }
-    if (!mounted || _navigated) return;
     _goNext();
   }
 
