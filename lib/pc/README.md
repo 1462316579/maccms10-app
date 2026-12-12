@@ -36,7 +36,7 @@ Flutter 桌面端，对接 `maccms-go` APP 接口，复用 `lib/mobile/core` 的
 - **搜索页** `pc_search_page.dart`：关键词结果网格 + 分页
 - **一起看页** `pc_watch_together_page.dart`：`/v1/watch/list`、`create`、`join`、`close`，房间搜索/创建/加入/关闭
 - **视频详情页** `pc_detail_page.dart`：左侧视频播放区 + 右侧信息/选集侧边栏 + 底部控制栏；详情/讨论 Tab、8 列选集网格、播放线路、收藏、弹幕、窗口控制
-- **播放页** `pc_player_page.dart`：`media_kit` 桌面内核，自定义控制条、线路/选集、键盘快捷键、全屏
+- **播放页** `pc_player_page.dart`：VLC (`flutter_vlc_player`) 播放内核，自定义控制条、线路/选集、键盘快捷键、全屏
 
 ## 视觉样式
 

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../mobile/core/api/api_client.dart';
@@ -472,12 +471,7 @@ class _PcWatchRoomPageState extends State<PcWatchRoomPage> {
         fit: StackFit.expand,
         children: [
           if (controller != null && _playerError == null)
-            Video(
-              controller: controller.videoController,
-              controls: NoVideoControls,
-              fill: Colors.black,
-              fit: BoxFit.contain,
-            )
+            controller.buildView(fit: BoxFit.contain)
           else
             Center(
               child: Padding(

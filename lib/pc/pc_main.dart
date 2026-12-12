@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/legacy.dart';
 
 import '../mobile/core/app_config.dart';
@@ -16,9 +15,6 @@ Future<void> runPcApp() async {
 
   // 复用移动端核心：本地存储、登录态、API 地址。
   await Session.instance.init();
-
-  // media_kit 桌面播放内核。
-  MediaKit.ensureInitialized();
 
   // 自定义窗口：隐藏系统标题栏，使用 PC 端自绘窗口控制。
   try {
