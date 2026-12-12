@@ -362,11 +362,10 @@ class _DramaPageState extends State<DramaPage> {
       colors: [Color(0xFF2B1F5C), Color(0xFF1B2F5E), Color(0xFF183B5A)],
     );
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      // 推荐页整个区域就是播放器，不再铺页面背景；
-      // 分类页保留短剧渐变背景。
+      // 推荐页纯黑背景（全屏播放器）；分类页保留短剧渐变背景。
+      backgroundColor: feedMode ? Colors.black : Colors.transparent,
       body: feedMode
-          ? _buildFeed(context)
+          ? ColoredBox(color: Colors.black, child: _buildFeed(context))
           : DecoratedBox(
               decoration: const BoxDecoration(gradient: dramaGradient),
               child: _buildCategoryGrid(context),

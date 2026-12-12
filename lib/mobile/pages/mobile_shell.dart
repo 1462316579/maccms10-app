@@ -386,29 +386,33 @@ class _MobileShellState extends State<MobileShell> with WidgetsBindingObserver {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const navBg = Colors.transparent;
+    final isDramaFeed = _selectedTab == '短剧' && _isDramaFeedMode;
+    final navBg = isDramaFeed ? Colors.black : Colors.transparent;
     const navSelected = kPrimaryColor;
-    final navUnselected = isDark
+    final navUnselected = isDramaFeed
         ? const Color(0xFFB8C2D1)
-        : const Color(0xFF8A9099);
+        : (isDark ? const Color(0xFFB8C2D1) : const Color(0xFF8A9099));
+    final navIconBrightness = (isDark || isDramaFeed)
+        ? Brightness.light
+        : Brightness.dark;
 
     final body = content;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: isDark
-            ? Brightness.light
-            : Brightness.dark,
+        systemNavigationBarColor: isDramaFeed
+            ? Colors.black
+            : Colors.transparent,
+        systemNavigationBarIconBrightness: navIconBrightness,
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarIconBrightness: navIconBrightness,
       ),
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: isDramaFeed ? Colors.black : Colors.transparent,
         body: body,
         bottomNavigationBar: GlassContainer(
           color: navBg,
-          borderRadius: 20,
+          borderRadius: isDramaFeed ? 0 : 20,
           blur: false,
           includeFocusBorder: false,
           boxShadow: const [],
