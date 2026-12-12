@@ -53,8 +53,8 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      - name: Disable Swift Package Manager
-        run: flutter config --no-enable-swift-package-manager || true
+      - name: Enable Swift Package Manager (required by vlc_player)
+        run: flutter config --enable-swift-package-manager || true
 
       - name: Precache iOS artifacts
         run: flutter precache --ios

@@ -31,6 +31,9 @@ jobs:
       - name: Enable macOS desktop
         run: flutter config --enable-macos-desktop
 
+      - name: Enable Swift Package Manager (required by vlc_player)
+        run: flutter config --enable-swift-package-manager || true
+
       - name: Install dependencies
         run: flutter pub get
 
