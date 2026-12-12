@@ -45,7 +45,7 @@ jobs:
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
             libasound2-dev libayatana-appindicator3-dev libcurl4-openssl-dev \
-            libmpv-dev mpv unzip zip xz-utils rpm patchelf desktop-file-utils \
+            libmpv-dev mpv libvlc-dev vlc unzip zip xz-utils rpm patchelf desktop-file-utils \
             file wget curl
 
       - name: Setup Flutter
