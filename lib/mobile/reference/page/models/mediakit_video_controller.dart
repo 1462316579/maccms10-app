@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_vlc_player/flutter_vlc_player.dart';
+import 'package:vlc_player/vlc_player.dart';
 
 /// 与页面自定义控件兼容的播放器状态（对齐原 video_player 字段）。
 class PlayerValue {
@@ -59,8 +59,8 @@ class PlayerValue {
   }
 }
 
-/// 使用 flutter_vlc_player 作为播放内核的控制器。
-/// 对外保持与原 MediaKitVideoController 相同的公开方法，减少页面改动。
+/// 使用 vlc_player 作为播放内核的控制器。
+/// 对外保持与旧控制器相同的公开方法，减少页面改动。
 class MediaKitVideoController extends ValueNotifier<PlayerValue> {
   MediaKitVideoController({bool tvMode = false, dynamic configuration})
     : super(const PlayerValue());
@@ -75,7 +75,7 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
   Stream<bool> get completedStream => _completedController.stream;
   String get currentUrl => _currentUrl;
 
-  // 兼容旧代码访问（media_kit 特有对象不再暴露）
+  // 兼容旧代码访问（不再暴露 media_kit 特有对象）
   dynamic get player => _vlc;
   dynamic get videoController => _vlc;
 
@@ -95,29 +95,21 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
       try {
         old.removeListener(_onVlcChanged);
         await old.stop();
-        await old.dispose();
+        old.dispose();
       } catch (_) {}
     }
 
-    final httpOpts = <String>[];
-    final ua = headers?['User-Agent'] ?? headers?['user-agent'];
-    final ref = headers?['Referer'] ?? headers?['referer'];
-    if (ua != null && ua.isNotEmpty) httpOpts.add(':http-user-agent=$ua');
-    if (ref != null && ref.isNotEmpty) httpOpts.add(':http-referrer=$ref');
-    final options = VlcPlayerOptions(
-      http: httpOpts.isEmpty ? null : VlcHttpOptions(httpOpts),
-    );
-
-    final controller = VlcPlayerController.network(
-      url,
-      hwAcc: HwAcc.auto,
-      autoPlay: play,
-      options: options,
-    );
+    final controller = VlcPlayerController();
     _vlc = controller;
     controller.addListener(_onVlcChanged);
 
-    // 等待初始化/首帧信息
+    final source = VlcMediaSource(
+      uri: Uri.parse(url),
+      httpHeaders: headers ?? const <String, String>{},
+    );
+    await controller.setMedia(source, autoPlay: play);
+
+    // 等待 ready/尺寸信息，避免上层认为未初始化。
     final deadline = DateTime.now().add(const Duration(seconds: 15));
     while (!_disposed && DateTime.now().isBefore(deadline)) {
       final v = controller.value;
@@ -125,9 +117,9 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
         throw Exception(v.errorDescription ?? 'VLC 打开失败 ($_currentUrl)');
       }
       final ready =
-          v.isInitialized ||
-          (v.duration > Duration.zero) ||
-          (v.size.width > 0 && v.size.height > 0);
+          v.isReady ||
+          v.duration > Duration.zero ||
+          (v.videoSize?.width ?? 0) > 0;
       if (ready) {
         _syncFromVlc();
         return;
@@ -135,10 +127,8 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     if (_disposed) return;
-    // 超时也同步一次，让上层可决定后续重试
     _syncFromVlc();
     if (!value.isInitialized && !value.hasError) {
-      // 仍未拿到轨道信息，标记初始化以便上层可播放尝试；由后续监听更新。
       value = value.copyWith(isInitialized: true);
     }
   }
@@ -147,7 +137,9 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
     if (_disposed) return;
     _syncFromVlc();
     final v = _vlc?.value;
-    if (v != null && v.isEnded && !_completedController.isClosed) {
+    if (v != null &&
+        v.state == VlcPlaybackState.ended &&
+        !_completedController.isClosed) {
       _completedController.add(true);
     }
   }
@@ -155,12 +147,18 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
   void _syncFromVlc() {
     final v = _vlc?.value;
     if (v == null) return;
-    final size = v.size;
-    final ratio = (size.width > 0 && size.height > 0)
+    final size = v.videoSize;
+    final ratio = (size != null && size.width > 0 && size.height > 0)
         ? size.width / size.height
         : value.aspectRatio;
+    final initialized =
+        v.isReady ||
+        v.duration > Duration.zero ||
+        v.state == VlcPlaybackState.playing ||
+        v.state == VlcPlaybackState.paused ||
+        v.state == VlcPlaybackState.buffering;
     value = value.copyWith(
-      isInitialized: v.isInitialized || v.duration > Duration.zero,
+      isInitialized: initialized,
       position: v.position,
       duration: v.duration,
       isPlaying: v.isPlaying,
@@ -169,7 +167,7 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
       clearErrorDescription: !v.hasError,
       aspectRatio: ratio,
       playbackSpeed: v.playbackSpeed,
-      volume: (v.volume.toDouble()),
+      volume: v.volume.toDouble().clamp(0, 100),
       isBuffering: v.isBuffering,
     );
   }
@@ -232,6 +230,14 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
         child: Container(color: Colors.black, child: loading),
       );
     }
+
+    final vlcFit = switch (fit) {
+      BoxFit.cover => VlcVideoFit.cover,
+      BoxFit.fill || BoxFit.fitWidth || BoxFit.fitHeight => VlcVideoFit.fill,
+      BoxFit.none => VlcVideoFit.none,
+      _ => VlcVideoFit.contain,
+    };
+
     return Stack(
       alignment: Alignment.center,
       fit: StackFit.expand,
@@ -240,8 +246,8 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
           color: Colors.black,
           child: VlcPlayer(
             controller: controller,
-            aspectRatio: ratio,
-            placeholder: loading,
+            backgroundColor: Colors.black,
+            fit: vlcFit,
           ),
         ),
         if (!value.isInitialized || value.isBuffering)
@@ -270,7 +276,7 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
       await c?.stop();
     } catch (_) {}
     try {
-      await c?.dispose();
+      c?.dispose();
     } catch (_) {}
     if (!_completedController.isClosed) {
       await _completedController.close();
