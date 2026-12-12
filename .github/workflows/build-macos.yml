@@ -38,7 +38,7 @@ jobs:
         run: flutter pub get
 
       - name: Build macOS app
-        run: flutter build macos --release --no-pub
+        run: flutter build macos --release --no-pub --obfuscate --split-debug-info=build/debug-info
 
       - name: Package macOS release
         run: |

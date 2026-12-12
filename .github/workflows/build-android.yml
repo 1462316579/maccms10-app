@@ -61,13 +61,13 @@ jobs:
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=app/keystore/release.jks\n' \
             "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
 
-      - name: Build universal APK (release)
+      - name: Build APKs (release, split-per-abi)
         run: |
           set -euo pipefail
           attempts=3
           for attempt in $(seq 1 "$attempts"); do
             echo "Android release build attempt $attempt/$attempts"
-            if flutter build apk --release; then
+            if flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/debug-info; then
               exit 0
             fi
             if [ "$attempt" -eq "$attempts" ]; then
@@ -80,15 +80,24 @@ jobs:
       - name: Collect APKs
         run: |
           set -euo pipefail
-          mkdir -p dist/universal
-          cp build/app/outputs/flutter-apk/app-release.apk dist/universal/
-          echo "=== universal ==="
-          ls -lh dist/universal
+          mkdir -p dist/apk dist/debug-info
+          cp build/app/outputs/flutter-apk/app-*-release.apk dist/apk/
+          if [ -d build/debug-info ]; then cp -r build/debug-info/. dist/debug-info/; fi
+          echo "=== apks ==="
+          ls -lh dist/apk
 
-      - name: Upload universal APK
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: android-universal-${{ github.run_number }}
-          path: dist/universal/*.apk
+          name: android-split-${{ github.run_number }}
+          path: dist/apk/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-info-${{ github.run_number }}
+          path: dist/debug-info
+          if-no-files-found: warn
+          retention-days: 14

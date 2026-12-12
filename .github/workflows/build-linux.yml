@@ -61,7 +61,7 @@ jobs:
         run: flutter config --enable-linux-desktop
 
       - name: Build Linux release
-        run: flutter build linux --release
+        run: flutter build linux --release --obfuscate --split-debug-info=build/debug-info
 
       - name: Prepare package metadata
         id: meta
