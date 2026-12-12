@@ -428,219 +428,43 @@ class _ModuleContentListState extends State<ModuleContentList>
     final isComic = widget.mid == 12;
     if (!hasOptions && !isComic) return const SizedBox.shrink();
 
-    const comicSorts = <String, String>{'new': '最新', 'hot': '最热'};
+    const selectedColor = Color(0xFF2F7BFF);
+    const selectedBg = Color(0xFFEAF2FF);
+    const unselectedColor = Color(0xFF333333);
 
-    bool chipActive(String selected, String value) =>
-        selected == value && value != '全部';
-
-    Widget chip(String text, bool selected, VoidCallback onTap) {
-      return GlassPill(
-        label: text,
-        selected: selected,
-        compact: true,
-        onTap: onTap,
-      );
-    }
-
-    List<MapEntry<String, String>> all(List<String> options) => [
-      const MapEntry('全部', '全部'),
-      for (final opt in options.where((e) => e != '全部')) MapEntry(opt, opt),
-    ];
-
-    Widget sheetGroup(
-      StateSetter setSheetState,
-      String title,
-      List<MapEntry<String, String>> options,
-      String selected,
-      ValueChanged<String> onChanged,
-    ) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 8),
-            child: Text(
-              title,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
+    Widget row(List<Widget> children) {
+      if (children.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: ClipRect(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: Row(children: children),
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in options)
-                chip(
-                  option.value,
-                  chipActive(selected, option.key),
-                  () => onChanged(option.key),
-                ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    Future<void> openFilterSheet() async {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (sheetContext) => StatefulBuilder(
-          builder: (context, setSheetState) {
-            void apply(VoidCallback mutate) {
-              setSheetState(mutate);
-              setState(() {});
-              _load(refresh: true);
-            }
-
-            return SafeArea(
-              child: Container(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.66,
-                ),
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(24),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          '全部筛选',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const Spacer(),
-                        TextButton(
-                          onPressed: () {
-                            apply(() {
-                              _selectedArea = '全部';
-                              _selectedLang = '全部';
-                              _selectedYear = '全部';
-                              _selectedClass = '全部';
-                              _selectedSort = 'new';
-                              _sortExplicitlySelected = false;
-                            });
-                          },
-                          child: const Text('重置'),
-                        ),
-                      ],
-                    ),
-                    Flexible(
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          if (isComic)
-                            sheetGroup(
-                              setSheetState,
-                              '排序',
-                              [
-                                for (final e in comicSorts.entries)
-                                  MapEntry(e.key, e.value),
-                              ],
-                              _selectedSort,
-                              (v) => apply(() {
-                                _selectedSort = v;
-                                _sortExplicitlySelected = true;
-                              }),
-                            ),
-                          if ((_extendOptions['class'] ?? []).isNotEmpty)
-                            sheetGroup(
-                              setSheetState,
-                              widget.mid == 12 ? '类型' : '分类',
-                              all(_extendOptions['class']!),
-                              _selectedClass,
-                              (v) => apply(() => _selectedClass = v),
-                            ),
-                          if (_showExtendAreaLangYear &&
-                              (_extendOptions['area'] ?? []).isNotEmpty)
-                            sheetGroup(
-                              setSheetState,
-                              '地区',
-                              all(_extendOptions['area']!),
-                              _selectedArea,
-                              (v) => apply(() => _selectedArea = v),
-                            ),
-                          if (_showExtendAreaLangYear &&
-                              (_extendOptions['lang'] ?? []).isNotEmpty)
-                            sheetGroup(
-                              setSheetState,
-                              '语言',
-                              all(_extendOptions['lang']!),
-                              _selectedLang,
-                              (v) => apply(() => _selectedLang = v),
-                            ),
-                          if (_showExtendAreaLangYear &&
-                              (_extendOptions['year'] ?? []).isNotEmpty)
-                            sheetGroup(
-                              setSheetState,
-                              '年份',
-                              all(_extendOptions['year']!),
-                              _selectedYear,
-                              (v) => apply(() => _selectedYear = v),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.check_rounded),
-                        label: const Text('确定'),
-                        onPressed: () => Navigator.of(sheetContext).pop(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
         ),
       );
     }
 
-    final activeCount =
-        (_selectedClass != '全部' ? 1 : 0) +
-        ((_selectedSort != 'new' || _sortExplicitlySelected) && isComic
-            ? 1
-            : 0) +
-        (_showExtendAreaLangYear && _selectedArea != '全部' ? 1 : 0) +
-        (_showExtendAreaLangYear && _selectedLang != '全部' ? 1 : 0) +
-        (_showExtendAreaLangYear && _selectedYear != '全部' ? 1 : 0);
-
-    Widget quickChip(String text, bool selected, VoidCallback onTap) {
-      final cs = Theme.of(context).colorScheme;
+    Widget tag(String text, bool selected, VoidCallback onTap) {
       return Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: 14),
         child: GestureDetector(
           onTap: onTap,
+          behavior: HitTestBehavior.opaque,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: selected
-                  ? cs.primary
-                  : (Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white.withValues(alpha: 0.12)
-                        : const Color(0xFFF5F5F5)),
-              borderRadius: BorderRadius.circular(20),
+              color: selected ? selectedBg : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               text,
               style: TextStyle(
-                color: selected
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface,
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                fontSize: 14,
+                height: 1.2,
+                color: selected ? selectedColor : unselectedColor,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
@@ -648,96 +472,89 @@ class _ModuleContentListState extends State<ModuleContentList>
       );
     }
 
-    final classOptions = _extendOptions['class'] ?? const <String>[];
-    final showClassChips = classOptions.isNotEmpty;
-    final sortOptions = <MapEntry<String, String>>[
-      if (isComic) ...comicSorts.entries,
+    List<String> opts(String key) => [
+      '全部',
+      ...(_extendOptions[key] ?? const <String>[]).where((e) => e != '全部'),
     ];
 
-    return SizedBox(
-      height: 42,
-      child: Row(
+    final classOptions = opts('class');
+    final areaOptions = opts('area');
+    final yearOptions = opts('year');
+    final langOptions = opts('lang');
+    final showClass = (_extendOptions['class'] ?? const <String>[]).isNotEmpty;
+    final showArea = (_extendOptions['area'] ?? const <String>[]).isNotEmpty;
+    final showYear = (_extendOptions['year'] ?? const <String>[]).isNotEmpty;
+    final showLang = (_extendOptions['lang'] ?? const <String>[]).isNotEmpty;
+
+    const comicSorts = <String, String>{
+      'new': '最新',
+      'hot': '最热',
+      'score': '高分',
+      'comments': '评论最多',
+    };
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 0, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                quickChip(
-                  '全部',
-                  _selectedClass == '全部' &&
-                      _selectedSort == 'new' &&
-                      !(_sortExplicitlySelected && isComic) &&
-                      _selectedArea == '全部' &&
-                      _selectedLang == '全部' &&
-                      _selectedYear == '全部',
-                  () {
-                    setState(() {
-                      _selectedArea = '全部';
-                      _selectedLang = '全部';
-                      _selectedYear = '全部';
-                      _selectedClass = '全部';
-                      _selectedSort = 'new';
-                      _sortExplicitlySelected = false;
-                    });
-                    _load(refresh: true);
-                  },
-                ),
-                for (final e in sortOptions)
-                  quickChip(
-                    e.value,
-                    _selectedSort == e.key &&
-                        (_sortExplicitlySelected || e.key == 'new'
-                            ? _selectedSort == e.key
-                            : false),
-                    () {
-                      setState(() {
-                        _selectedSort = e.key;
-                        _sortExplicitlySelected = true;
-                      });
-                      _load(refresh: true);
-                    },
-                  ),
-                if (showClassChips)
-                  for (final c in classOptions.take(12))
-                    quickChip(c, _selectedClass == c, () {
-                      setState(
-                        () => _selectedClass = _selectedClass == c ? '全部' : c,
-                      );
-                      _load(refresh: true);
-                    }),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: openFilterSheet,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.tune_rounded,
-                    size: 18,
-                    color: activeCount > 0
-                        ? Theme.of(context).colorScheme.primary
-                        : Colors.grey,
-                  ),
-                  const SizedBox(width: 2),
-                  Text(
-                    '筛选',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: activeCount > 0
-                          ? Theme.of(context).colorScheme.primary
-                          : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          if (showClass)
+            row([
+              for (final c in classOptions)
+                tag(c, _selectedClass == c, () {
+                  setState(() => _selectedClass = c);
+                  _load(refresh: true);
+                }),
+            ]),
+          if (showArea)
+            row([
+              for (final a in areaOptions)
+                tag(a, _selectedArea == a, () {
+                  setState(() => _selectedArea = a);
+                  _load(refresh: true);
+                }),
+            ]),
+          if (showYear)
+            row([
+              for (final y in yearOptions)
+                tag(y, _selectedYear == y, () {
+                  setState(() => _selectedYear = y);
+                  _load(refresh: true);
+                }),
+            ]),
+          if (showLang)
+            row([
+              for (final l in langOptions)
+                tag(l, _selectedLang == l, () {
+                  setState(() => _selectedLang = l);
+                  _load(refresh: true);
+                }),
+            ]),
+          row([
+            if (isComic)
+              for (final e in comicSorts.entries)
+                tag(e.value, _selectedSort == e.key, () {
+                  setState(() {
+                    _selectedSort = e.key;
+                    _sortExplicitlySelected = true;
+                  });
+                  _load(refresh: true);
+                })
+            else ...[
+              tag('最新', _selectedSort == 'new', () {
+                setState(() => _selectedSort = 'new');
+                _load(refresh: true);
+              }),
+              tag('最热', _selectedSort == 'hot', () {
+                setState(() => _selectedSort = 'hot');
+                _load(refresh: true);
+              }),
+              tag('高分', _selectedSort == 'score', () {
+                setState(() => _selectedSort = 'score');
+                _load(refresh: true);
+              }),
+            ],
+          ]),
         ],
       ),
     );

@@ -749,159 +749,43 @@ class _ClassifyMorePageState extends State<ClassifyMorePage> {
         MapEntry(option, option),
     ];
 
-    Future<void> openFilterSheet() async {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (sheetContext) {
-          return StatefulBuilder(
-            builder: (context, setSheetState) {
-              void apply(VoidCallback mutate) {
-                setSheetState(mutate);
-                setState(() {});
-                _fetchVideos();
-              }
+    const selectedColor = Color(0xFF2F7BFF);
+    const selectedBg = Color(0xFFEAF2FF);
+    const unselectedColor = Color(0xFF333333);
 
-              return SafeArea(
-                child: Container(
-                  height: MediaQuery.of(context).size.height * 0.66,
-                  margin: const EdgeInsets.only(top: 48),
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Text(
-                            '全部筛选',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: () {
-                              apply(() {
-                                _selectedArea = '全部';
-                                _selectedClass = '全部';
-                                _selectedLang = '全部';
-                                _selectedYear = '全部';
-                                _selectedSort = 'new';
-                              });
-                            },
-                            child: const Text('重置'),
-                          ),
-                        ],
-                      ),
-                      Expanded(
-                        child: ListView(
-                          children: [
-                            filterGroup(
-                              setSheetState,
-                              '排序',
-                              [
-                                for (final entry in sorts.entries)
-                                  MapEntry(entry.key, entry.value),
-                              ],
-                              _selectedSort,
-                              (value) {
-                                apply(() => _selectedSort = value);
-                              },
-                            ),
-                            if ((_extendOptions['class'] ?? []).isNotEmpty)
-                              filterGroup(
-                                setSheetState,
-                                '类型',
-                                allOptions(_extendOptions['class']!),
-                                _selectedClass,
-                                (value) => apply(() => _selectedClass = value),
-                              ),
-                            if ((_extendOptions['area'] ?? []).isNotEmpty)
-                              filterGroup(
-                                setSheetState,
-                                '地区',
-                                allOptions(_extendOptions['area']!),
-                                _selectedArea,
-                                (value) => apply(() => _selectedArea = value),
-                              ),
-                            if ((_extendOptions['year'] ?? []).isNotEmpty)
-                              filterGroup(
-                                setSheetState,
-                                '年份',
-                                allOptions(_extendOptions['year']!),
-                                _selectedYear,
-                                (value) => apply(() => _selectedYear = value),
-                              ),
-                            if ((_extendOptions['lang'] ?? []).isNotEmpty)
-                              filterGroup(
-                                setSheetState,
-                                '语言',
-                                allOptions(_extendOptions['lang']!),
-                                _selectedLang,
-                                (value) => apply(() => _selectedLang = value),
-                              ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          icon: const Icon(Icons.check_rounded),
-                          label: const Text('确定'),
-                          onPressed: () => Navigator.of(sheetContext).pop(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
+    Widget row(List<Widget> children) {
+      if (children.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: ClipRect(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: Row(children: children),
+          ),
+        ),
       );
     }
 
-    final activeLabels = <String>[
-      if (_selectedClass != '全部') _selectedClass,
-      if (_selectedArea != '全部') _selectedArea,
-      if (_selectedYear != '全部') _selectedYear,
-      if (_selectedLang != '全部') _selectedLang,
-      if (_selectedSort != 'new') sorts[_selectedSort] ?? _selectedSort,
-    ];
-
-    final classOptions = _extendOptions['class'] ?? const <String>[];
-    Widget qChip(String text, bool selected, VoidCallback onTap) {
-      final cs = Theme.of(context).colorScheme;
+    Widget tag(String text, bool selected, VoidCallback onTap) {
       return Padding(
-        padding: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.only(right: 14),
         child: GestureDetector(
           onTap: onTap,
+          behavior: HitTestBehavior.opaque,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: selected
-                  ? cs.primary
-                  : (Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white.withValues(alpha: 0.12)
-                        : const Color(0xFFF5F5F5)),
-              borderRadius: BorderRadius.circular(20),
+              color: selected ? selectedBg : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               text,
               style: TextStyle(
-                color: selected
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface,
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                fontSize: 14,
+                height: 1.2,
+                color: selected ? selectedColor : unselectedColor,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
@@ -909,69 +793,64 @@ class _ClassifyMorePageState extends State<ClassifyMorePage> {
       );
     }
 
-    return SizedBox(
-      height: 42,
-      child: Row(
+    List<String> opts(List<String> options) => [
+      '全部',
+      ...options.where((e) => e != '全部'),
+    ];
+
+    final classOptions = opts(_extendOptions['class'] ?? const <String>[]);
+    final areaOptions = opts(_extendOptions['area'] ?? const <String>[]);
+    final yearOptions = opts(_extendOptions['year'] ?? const <String>[]);
+    final langOptions = opts(_extendOptions['lang'] ?? const <String>[]);
+    final showClass = (_extendOptions['class'] ?? const <String>[]).isNotEmpty;
+    final showArea = (_extendOptions['area'] ?? const <String>[]).isNotEmpty;
+    final showYear = (_extendOptions['year'] ?? const <String>[]).isNotEmpty;
+    final showLang = (_extendOptions['lang'] ?? const <String>[]).isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 0, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              children: [
-                qChip('全部', activeLabels.isEmpty, () {
-                  setState(() {
-                    _selectedClass = '全部';
-                    _selectedArea = '全部';
-                    _selectedYear = '全部';
-                    _selectedLang = '全部';
-                    _selectedSort = 'new';
-                  });
+          if (showClass)
+            row([
+              for (final c in classOptions)
+                tag(c, _selectedClass == c, () {
+                  setState(() => _selectedClass = c);
                   _fetchVideos();
                 }),
-                for (final e in sorts.entries)
-                  qChip(e.value, _selectedSort == e.key, () {
-                    setState(() => _selectedSort = e.key);
-                    _fetchVideos();
-                  }),
-                for (final c in classOptions.take(10))
-                  qChip(c, _selectedClass == c, () {
-                    setState(
-                      () => _selectedClass = _selectedClass == c ? '全部' : c,
-                    );
-                    _fetchVideos();
-                  }),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: openFilterSheet,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.tune_rounded,
-                    size: 18,
-                    color: activeLabels.isNotEmpty
-                        ? Theme.of(context).colorScheme.primary
-                        : Colors.grey,
-                  ),
-                  const SizedBox(width: 2),
-                  Text(
-                    '筛选',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: activeLabels.isNotEmpty
-                          ? Theme.of(context).colorScheme.primary
-                          : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+            ]),
+          if (showArea)
+            row([
+              for (final a in areaOptions)
+                tag(a, _selectedArea == a, () {
+                  setState(() => _selectedArea = a);
+                  _fetchVideos();
+                }),
+            ]),
+          if (showYear)
+            row([
+              for (final y in yearOptions)
+                tag(y, _selectedYear == y, () {
+                  setState(() => _selectedYear = y);
+                  _fetchVideos();
+                }),
+            ]),
+          if (showLang)
+            row([
+              for (final l in langOptions)
+                tag(l, _selectedLang == l, () {
+                  setState(() => _selectedLang = l);
+                  _fetchVideos();
+                }),
+            ]),
+          row([
+            for (final e in sorts.entries)
+              tag(e.value, _selectedSort == e.key, () {
+                setState(() => _selectedSort = e.key);
+                _fetchVideos();
+              }),
+          ]),
         ],
       ),
     );

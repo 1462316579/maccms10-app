@@ -32,9 +32,9 @@ void main() {
       expect(feed, contains('scrollDirection: Axis.vertical'));
       expect(feed, isNot(contains('BannerWidget')));
       expect(feed, isNot(contains('_buildCategoryGrid')));
-      expect(feed, isNot(contains('_buildTopBar')));
-      // 推荐(feed)模式顶部需要分类/推荐切换入口（悬浮覆盖，不替换全屏播放器）
+      // 推荐(feed)模式顶部需要分类/推荐切换入口（悬浮覆盖，不替换全屏播放器），并保留搜索入口
       expect(feed, contains('_buildCategoryTabs'));
+      expect(feed, contains('_buildTopBar'));
 
       expect(source, isNot(contains('BannerWidget')));
       expect(source, isNot(contains('BannerModel')));

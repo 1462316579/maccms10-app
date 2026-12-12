@@ -2,12 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/api/mobile_api.dart';
+import '../../core/models/content_models.dart';
 import '../../core/models/video.dart';
 import '../../theme/glass_theme.dart';
 import '../../widgets/app_loading_gif.dart';
+import '../../widgets/poster_card.dart';
 import '../../widgets/state_views.dart';
+import '../../core/navigation.dart';
+import '../services/download_manager.dart';
 import 'models/mediakit_video_controller.dart';
 
 class VideoDetailPage extends StatefulWidget {
@@ -42,6 +47,16 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
   bool _opening = false;
   String? _playError;
 
+  bool _liked = false;
+  bool _favorited = false;
+  int? _favoriteId;
+
+  List<VideoItem> _recommendations = const [];
+  List<CommentItem> _comments = const [];
+  bool _loadingComments = false;
+  final TextEditingController _commentController = TextEditingController();
+  bool _sendingComment = false;
+
   MediaKitVideoController? _controller;
 
   @override
@@ -52,6 +67,7 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
 
   @override
   void dispose() {
+    _commentController.dispose();
     final c = _controller;
     _controller = null;
     c?.disposeSafely();
@@ -91,12 +107,55 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
         _episodeIndex = epIndex;
         _loading = false;
       });
+      unawaited(_loadActions(detail));
+      unawaited(_loadRecommendations(detail));
+      unawaited(_loadComments());
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
         _error = e.toString();
       });
+    }
+  }
+
+  Future<void> _loadActions(VideoDetail detail) async {
+    try {
+      final liked = await _api.isLiked(detail.item.id);
+      final fav = await _api.isFavorite(detail.item.id);
+      if (!mounted) return;
+      setState(() {
+        _liked = liked;
+        _favorited = fav;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _loadRecommendations(VideoDetail detail) async {
+    try {
+      final typeId = detail.item.typeId;
+      if (typeId <= 0) return;
+      final page = await _api.fetchClassify(typeId: typeId, page: 1, limit: 12);
+      if (!mounted) return;
+      final items = page.items
+          .where((e) => e.id != detail.item.id)
+          .take(12)
+          .toList(growable: false);
+      setState(() => _recommendations = items);
+    } catch (_) {}
+  }
+
+  Future<void> _loadComments() async {
+    if (_loadingComments) return;
+    setState(() => _loadingComments = true);
+    try {
+      final page = await _api.fetchComments(widget.vodId, page: 1, limit: 30);
+      if (!mounted) return;
+      setState(() => _comments = page.items);
+    } catch (_) {
+      // ignore
+    } finally {
+      if (mounted) setState(() => _loadingComments = false);
     }
   }
 
@@ -141,9 +200,7 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
         module: 'vod',
       );
       final playUrl = resolved.url.isNotEmpty ? resolved.url : episode.url;
-      if (playUrl.isEmpty) {
-        throw Exception('未获取到可播放地址');
-      }
+      if (playUrl.isEmpty) throw Exception('未获取到可播放地址');
       if (resolved.sniff && resolved.url.isEmpty) {
         throw Exception('该线路需要嗅探解析，当前页面暂不支持');
       }
@@ -157,6 +214,13 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
       );
       if (!mounted) return;
       setState(() => _opening = false);
+      unawaited(
+        _api.addHistory(
+          vodId: detail.item.id,
+          episodeIndex: episodeIndex,
+          playSource: source.code.isNotEmpty ? source.code : source.show,
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -189,6 +253,94 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
     if (!mounted) return;
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  Future<void> _toggleLike() async {
+    final detail = _detail;
+    if (detail == null) return;
+    final next = !_liked;
+    setState(() => _liked = next);
+    try {
+      final ok = await _api.toggleLike(vodId: detail.item.id, like: next);
+      if (mounted) setState(() => _liked = ok);
+    } catch (_) {
+      if (mounted) setState(() => _liked = !next);
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    final detail = _detail;
+    if (detail == null) return;
+    final next = !_favorited;
+    setState(() => _favorited = next);
+    try {
+      final id = await _api.toggleFavorite(
+        vodId: detail.item.id,
+        favorite: next,
+        favoriteId: _favoriteId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _favorited = next;
+        _favoriteId = id;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _favorited = !next);
+    }
+  }
+
+  Future<void> _share() async {
+    final detail = _detail;
+    if (detail == null) return;
+    final ep = _currentEpisode;
+    final text = '《${detail.item.name}》${ep == null ? '' : ' ${ep.name}'}';
+    await Share.share(text);
+  }
+
+  Future<void> _downloadCurrent() async {
+    final detail = _detail;
+    final source = _currentSource;
+    final ep = _currentEpisode;
+    if (detail == null || source == null || ep == null) {
+      _toast('请先选择可下载的剧集');
+      return;
+    }
+    try {
+      DownloadManager().addAndStartTask(
+        vodId: detail.item.id.toString(),
+        vodName: detail.item.name,
+        vodPic: detail.item.pic,
+        url: ep.url,
+        referer: source.referer,
+        episode: ep.name,
+        forceFormat: '',
+      );
+      _toast('已加入下载队列');
+    } catch (e) {
+      _toast('下载失败：$e');
+    }
+  }
+
+  Future<void> _sendComment() async {
+    final detail = _detail;
+    final text = _commentController.text.trim();
+    if (detail == null || text.isEmpty || _sendingComment) return;
+    setState(() => _sendingComment = true);
+    try {
+      await _api.addComment(detail.item.id, text);
+      _commentController.clear();
+      await _loadComments();
+      _toast('评论成功');
+    } catch (e) {
+      _toast('评论失败：$e');
+    } finally {
+      if (mounted) setState(() => _sendingComment = false);
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   String get _title => _detail?.item.name ?? '视频详情';
@@ -243,6 +395,8 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
           _metaLine(detail),
           style: const TextStyle(fontSize: 13, color: GlassPalette.inkSoft),
         ),
+        const SizedBox(height: 10),
+        _buildActions(),
         if (detail.content.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
@@ -338,6 +492,154 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
               ),
             ),
         ],
+        const SizedBox(height: 18),
+        _buildRecommendations(),
+        const SizedBox(height: 18),
+        _buildComments(),
+      ],
+    );
+  }
+
+  Widget _buildActions() {
+    Widget btn(
+      IconData icon,
+      String label,
+      VoidCallback onTap, {
+      bool active = false,
+    }) {
+      final color = active ? GlassPalette.accent : GlassPalette.inkSoft;
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(height: 4),
+              Text(label, style: TextStyle(fontSize: 12, color: color)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceAround,
+      children: [
+        btn(
+          _liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
+          '点赞',
+          _toggleLike,
+          active: _liked,
+        ),
+        btn(
+          _favorited ? Icons.star_rounded : Icons.star_outline_rounded,
+          '收藏',
+          _toggleFavorite,
+          active: _favorited,
+        ),
+        btn(Icons.download_rounded, '下载', _downloadCurrent),
+        btn(Icons.share_rounded, '分享', _share),
+        btn(Icons.swap_horiz_rounded, '换源', () {
+          // 换源：滚动到线路区域已在页面中；这里聚焦提示
+          _toast('请在下方“播放线路”中切换线路');
+        }),
+      ],
+    );
+  }
+
+  Widget _buildRecommendations() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '相关推荐',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: GlassPalette.ink,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (_recommendations.isEmpty)
+          const Text('暂无相关推荐', style: TextStyle(color: GlassPalette.inkSoft))
+        else
+          SizedBox(
+            height: 190,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _recommendations.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final v = _recommendations[index];
+                return SizedBox(
+                  width: 110,
+                  child: PosterCard(
+                    video: v,
+                    onTap: () =>
+                        openGlassPage(context, VideoDetailPage(vodId: v.id)),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildComments() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                '评论',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: GlassPalette.ink,
+                ),
+              ),
+            ),
+            if (_loadingComments)
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _commentController,
+                minLines: 1,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  hintText: '说点什么...',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: _sendingComment ? null : _sendComment,
+              child: const Text('发送'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_comments.isEmpty && !_loadingComments)
+          const Text('暂无评论', style: TextStyle(color: GlassPalette.inkSoft))
+        else
+          ..._comments.map((c) => _CommentTile(comment: c)),
       ],
     );
   }
@@ -413,6 +715,36 @@ class _VideoDetailPageState extends State<VideoDetailPage> {
     if (detail.score > 0) parts.add('${detail.score.toStringAsFixed(1)}分');
     if (detail.isEnd) parts.add('已完结');
     return parts.isEmpty ? '暂无信息' : parts.join(' · ');
+  }
+}
+
+class _CommentTile extends StatelessWidget {
+  const _CommentTile({required this.comment});
+  final CommentItem comment;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            comment.name,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              color: GlassPalette.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            comment.content,
+            style: const TextStyle(color: GlassPalette.inkSoft, height: 1.4),
+          ),
+          const Divider(height: 16),
+        ],
+      ),
+    );
   }
 }
 

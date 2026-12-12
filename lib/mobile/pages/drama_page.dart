@@ -481,7 +481,13 @@ class _DramaPageState extends State<DramaPage> {
                 colors: [Color(0xAA000000), Color(0x00000000)],
               ),
             ),
-            child: _buildCategoryTabs(dark: true),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildTopBar(dark: true),
+                _buildCategoryTabs(dark: true),
+              ],
+            ),
           ),
         ),
       ],
