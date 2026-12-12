@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/api/mobile_api.dart';
+import '../core/session.dart';
 import '../reference/models/user_model.dart';
 import '../reference/page/models/color_models.dart';
 import '../reference/page/watch_together_page.dart';
