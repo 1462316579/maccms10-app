@@ -1,15 +1,9 @@
-import 'package:idsfun/mobile/core/app_log.dart';
-
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'package:flutter_vlc_player/flutter_vlc_player.dart';
 
-/// 与页面自定义控件兼容的播放器状态。
-///
-/// 字段名保持与 video_player 的 VideoPlayerValue 一致，页面无需修改控件样式。
+/// 与页面自定义控件兼容的播放器状态（对齐原 video_player 字段）。
 class PlayerValue {
   final bool isInitialized;
   final Duration position;
@@ -65,219 +59,26 @@ class PlayerValue {
   }
 }
 
-/// 使用 media_kit 作为播放内核的控制器。
-///
-/// 对外暴露与 video_player 控制器一致的方法，视频画面通过 [buildView] 返回，
-/// 页面原有的自定义播放控件和布局保持不变。
+/// 使用 flutter_vlc_player 作为播放内核的控制器。
+/// 对外保持与原 MediaKitVideoController 相同的公开方法，减少页面改动。
 class MediaKitVideoController extends ValueNotifier<PlayerValue> {
-  MediaKitVideoController({
-    bool tvMode = false,
-    VideoControllerConfiguration? configuration,
-  }) : super(const PlayerValue()) {
-    _player = Player();
-    _tvMode = tvMode;
-    _configuration = configuration;
-    // Linux 桌面上某些 libmpv 构建在创建 VideoOutput 时会触发 mpv 配置断言导致
-    // 进程 abort（表现为点击视频后闪退）。延迟创建 VideoController 到首次 open/build。
-    if (!Platform.isLinux) {
-      _ensureVideoController();
-    }
-    _subscribe();
-  }
+  MediaKitVideoController({bool tvMode = false, dynamic configuration})
+    : super(const PlayerValue());
 
-  late final Player _player;
-  VideoController? _videoController;
-  bool _tvMode = false;
-  VideoControllerConfiguration? _configuration;
-
-  VideoController _ensureVideoController() {
-    final existing = _videoController;
-    if (existing != null) return existing;
-    final configuration =
-        _configuration ??
-        (_tvMode
-            ? const VideoControllerConfiguration(
-                vo: 'mediacodec_embed',
-                hwdec: 'auto-safe',
-                enableHardwareAcceleration: true,
-                androidAttachSurfaceAfterVideoParameters: false,
-              )
-            : const VideoControllerConfiguration(
-                hwdec: 'auto-safe',
-                enableHardwareAcceleration: true,
-              ));
-    final vc = VideoController(_player, configuration: configuration);
-    _videoController = vc;
-    return vc;
-  }
-
-  final List<StreamSubscription<dynamic>> _subscriptions = [];
-
+  VlcPlayerController? _vlc;
   String _currentUrl = '';
-  String? _lastError;
   bool _disposed = false;
   Future<void>? _disposeFuture;
-
   final StreamController<bool> _completedController =
       StreamController<bool>.broadcast();
 
   Stream<bool> get completedStream => _completedController.stream;
-  Player get player => _player;
-  VideoController get videoController => _ensureVideoController();
+  String get currentUrl => _currentUrl;
 
-  void _subscribe() {
-    _subscriptions.add(
-      _player.stream.playing.listen((playing) {
-        _update(isPlaying: playing);
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.position.listen((position) {
-        _update(position: position);
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.duration.listen((duration) {
-        _update(duration: duration);
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.rate.listen((rate) {
-        _update(playbackSpeed: rate);
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.volume.listen((volume) {
-        _update(volume: volume);
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.buffering.listen((buffering) {
-        _update(isBuffering: buffering);
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.completed.listen((completed) {
-        if (!_completedController.isClosed) {
-          _completedController.add(completed);
-        }
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.videoParams.listen((params) {
-        final w = params.dw ?? params.w ?? 0;
-        final h = params.dh ?? params.h ?? 0;
-        if (w > 0 && h > 0) {
-          _update(aspectRatio: w / h);
-        }
-      }),
-    );
-    _subscriptions.add(
-      _player.stream.error.listen((error) {
-        // libmpv 可能在播放过程中抛出非致命的解码器/日志错误，不能因此让正在
-        // 正常播放的视频进入死循环重试。初始化阶段没有视频轨时才视为致命错误。
-        _lastError ??= error;
-        if (value.isInitialized && _hasUsableMediaTrack()) return;
-        _update(hasError: true, errorDescription: error, isPlaying: false);
-      }),
-    );
-  }
+  // 兼容旧代码访问（media_kit 特有对象不再暴露）
+  dynamic get player => _vlc;
+  dynamic get videoController => _vlc;
 
-  bool _hasUsableMediaTrack() {
-    final state = _player.state;
-    final params = state.videoParams;
-    final w = params.dw ?? params.w ?? 0;
-    final h = params.dh ?? params.h ?? 0;
-    if ((w > 0 && h > 0) || state.duration > Duration.zero) return true;
-    return state.tracks.video.any(
-      (track) => track.id != 'auto' && track.id != 'no',
-    );
-  }
-
-  void _update({
-    bool? isInitialized,
-    Duration? position,
-    Duration? duration,
-    bool? isPlaying,
-    bool? hasError,
-    String? errorDescription,
-    bool clearErrorDescription = false,
-    double? aspectRatio,
-    double? playbackSpeed,
-    double? volume,
-    bool? isBuffering,
-  }) {
-    if (_disposed) return;
-    value = value.copyWith(
-      isInitialized: isInitialized,
-      position: position,
-      duration: duration,
-      isPlaying: isPlaying,
-      hasError: hasError,
-      errorDescription: errorDescription,
-      clearErrorDescription: clearErrorDescription,
-      aspectRatio: aspectRatio,
-      playbackSpeed: playbackSpeed,
-      volume: volume,
-      isBuffering: isBuffering,
-    );
-  }
-
-  Future<void> _setNativeProperty(
-    NativePlayer player,
-    String property,
-    String value,
-  ) async {
-    try {
-      await player
-          .setProperty(property, value)
-          .timeout(const Duration(seconds: 3));
-    } catch (e) {
-      appLog('media_kit 设置 $property=$value 失败: $e');
-    }
-  }
-
-  /// 调整 libmpv/FFmpeg 的探测行为，提升无扩展名或非常规封装的识别率。
-  Future<void> _applyDemuxerOptions({String? forcedFormat}) async {
-    final platform = _player.platform;
-    if (platform is! NativePlayer) return;
-
-    // 仅在移动端设置 demuxer 探测参数。桌面端 media_kit/libmpv 的内置 FFmpeg
-    // 版本/选项组合在某些环境会触发 mpv 配置断言导致进程直接 abort（闪退）。
-    final isMobile = Platform.isAndroid || Platform.isIOS;
-    if (!isMobile) {
-      if (_currentUrl.toLowerCase().startsWith('rtsp://')) {
-        await _setNativeProperty(platform, 'rtsp-transport', 'udp');
-      }
-      return;
-    }
-
-    // 降低 libavformat 的探测分数，避免 CDN 直链缺少扩展名时直接放弃。
-    await _setNativeProperty(platform, 'demuxer-lavf-probescore', '10');
-
-    // FFmpeg 7 默认按后缀白名单校验 hls 的子播放列表和分片。解析接口返回的
-    // m3u8 常见形如 /play/ts/<hash>?token=... 的分片，没有 .ts 后缀，会被
-    // 直接拒绝并提示无法识别格式；放开后缀校验后才能正常起播。
-    await _setNativeProperty(
-      platform,
-      'demuxer-lavf-o',
-      'extension_picky=0,allowed_extensions=ALL,allowed_segment_extensions=ALL',
-    );
-
-    // 仅在页面明确给出格式时强制 demuxer，避免把正常流误判成错误格式。
-    if (forcedFormat != null && forcedFormat.isNotEmpty) {
-      await _setNativeProperty(platform, 'demuxer-lavf-format', forcedFormat);
-    }
-
-    if (_currentUrl.toLowerCase().startsWith('rtsp://')) {
-      await _setNativeProperty(platform, 'rtsp-transport', 'udp');
-    }
-  }
-
-  /// 打开媒体地址。[headers] 用于需要 Referer / UA 的源站。
-  ///
-  /// [forcedFormat] 是 libavformat 的 demuxer 名称（mp4/mpegts/flv/hls 等），
-  /// 仅用于普通探测失败后的兜底尝试。
   Future<void> open(
     String url, {
     Map<String, String>? headers,
@@ -286,129 +87,169 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
   }) async {
     if (_disposed) return;
     _currentUrl = url;
-    _lastError = null;
-    final previousVolume = value.volume;
-    value = PlayerValue(volume: previousVolume);
+    value = const PlayerValue(isBuffering: true);
 
-    await _applyDemuxerOptions(forcedFormat: forcedFormat);
-
-    // Always pass headers explicitly (even an empty map). Media(url) reuses
-    // cached headers from a previous open of the same URI, which breaks the
-    // "fallback without Referer" candidates in the page layer.
-    final media = Media(url, httpHeaders: headers ?? const <String, String>{});
-
-    try {
-      await _player
-          .open(media, play: play)
-          .timeout(const Duration(seconds: 15));
-    } on TimeoutException {
-      throw Exception('打开媒体超时 ($_currentUrl)');
+    final old = _vlc;
+    _vlc = null;
+    if (old != null) {
+      try {
+        old.removeListener(_onVlcChanged);
+        await old.stop();
+        await old.dispose();
+      } catch (_) {}
     }
 
-    // 与 video_player.initialize() 行为对齐：等待拿到时长或视频轨后再认为初始化完成。
-    // media_kit 的错误通过 stream 异步回调，这里一并捕获。HLS/慢源给更长探测时间。
-    for (var i = 0; i < 120; i++) {
-      if (_disposed) return;
-      if (_lastError != null && !_hasUsableMediaTrack()) {
-        throw Exception('$_lastError ($_currentUrl)');
+    final httpOpts = <String>[];
+    final ua = headers?['User-Agent'] ?? headers?['user-agent'];
+    final ref = headers?['Referer'] ?? headers?['referer'];
+    if (ua != null && ua.isNotEmpty) httpOpts.add(':http-user-agent=$ua');
+    if (ref != null && ref.isNotEmpty) httpOpts.add(':http-referrer=$ref');
+    final options = VlcPlayerOptions(
+      http: httpOpts.isEmpty ? null : VlcHttpOptions(httpOpts),
+    );
+
+    final controller = VlcPlayerController.network(
+      url,
+      hwAcc: HwAcc.auto,
+      autoPlay: play,
+      options: options,
+    );
+    _vlc = controller;
+    controller.addListener(_onVlcChanged);
+
+    // 等待初始化/首帧信息
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
+    while (!_disposed && DateTime.now().isBefore(deadline)) {
+      final v = controller.value;
+      if (v.hasError) {
+        throw Exception(v.errorDescription ?? 'VLC 打开失败 ($_currentUrl)');
       }
-      if (_hasUsableMediaTrack()) break;
-      await Future.delayed(const Duration(milliseconds: 100));
-    }
-
-    if (!_hasUsableMediaTrack()) {
-      // 最后再给一次机会：无致命错误时尝试以当前状态初始化，避免误判。
-      if (_lastError == null) {
-        final state = _player.state;
-        final params = state.videoParams;
-        final w = params.dw ?? params.w ?? 0;
-        final h = params.dh ?? params.h ?? 0;
-        value = PlayerValue(
-          isInitialized: true,
-          duration: state.duration,
-          position: state.position,
-          isPlaying: state.playing,
-          aspectRatio: w > 0 && h > 0 ? w / h : 16 / 9,
-          playbackSpeed: state.rate,
-          volume: state.volume,
-          isBuffering: state.buffering,
-        );
+      final ready =
+          v.isInitialized ||
+          (v.duration > Duration.zero) ||
+          (v.size.width > 0 && v.size.height > 0);
+      if (ready) {
+        _syncFromVlc();
         return;
       }
-      final error = _lastError ?? '媒体无有效视频轨道或时长';
-      throw Exception('$error ($_currentUrl)');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
+    if (_disposed) return;
+    // 超时也同步一次，让上层可决定后续重试
+    _syncFromVlc();
+    if (!value.isInitialized && !value.hasError) {
+      // 仍未拿到轨道信息，标记初始化以便上层可播放尝试；由后续监听更新。
+      value = value.copyWith(isInitialized: true);
+    }
+  }
 
-    // 非致命错误不应保留在对外状态里。
-    _lastError = null;
-    final state = _player.state;
-    final params = state.videoParams;
-    final w = params.dw ?? params.w ?? 0;
-    final h = params.h ?? params.h ?? 0;
-    value = PlayerValue(
-      isInitialized: true,
-      duration: state.duration,
-      position: state.position,
-      isPlaying: state.playing,
-      aspectRatio: w > 0 && h > 0 ? w / h : 16 / 9,
-      playbackSpeed: state.rate,
-      volume: state.volume,
-      isBuffering: state.buffering,
+  void _onVlcChanged() {
+    if (_disposed) return;
+    _syncFromVlc();
+    final v = _vlc?.value;
+    if (v != null && v.isEnded && !_completedController.isClosed) {
+      _completedController.add(true);
+    }
+  }
+
+  void _syncFromVlc() {
+    final v = _vlc?.value;
+    if (v == null) return;
+    final size = v.size;
+    final ratio = (size.width > 0 && size.height > 0)
+        ? size.width / size.height
+        : value.aspectRatio;
+    value = value.copyWith(
+      isInitialized: v.isInitialized || v.duration > Duration.zero,
+      position: v.position,
+      duration: v.duration,
+      isPlaying: v.isPlaying,
+      hasError: v.hasError,
+      errorDescription: v.errorDescription,
+      clearErrorDescription: !v.hasError,
+      aspectRatio: ratio,
+      playbackSpeed: v.playbackSpeed,
+      volume: (v.volume.toDouble()),
+      isBuffering: v.isBuffering,
     );
   }
 
   Future<void> play() async {
-    if (!value.isInitialized || _disposed) return;
-    await _player.play();
+    if (_disposed) return;
+    await _vlc?.play();
   }
 
   Future<void> pause() async {
-    if (!value.isInitialized || _disposed) return;
-    await _player.pause();
+    if (_disposed) return;
+    await _vlc?.pause();
   }
 
   Future<void> playOrPause() async {
-    if (_disposed) return;
-    await _player.playOrPause();
+    final v = _vlc;
+    if (v == null || _disposed) return;
+    if (v.value.isPlaying) {
+      await v.pause();
+    } else {
+      await v.play();
+    }
   }
 
   Future<void> seekTo(Duration position) async {
-    if (!value.isInitialized || _disposed) return;
-    await _player.seek(position);
-    _update(position: position);
+    if (_disposed) return;
+    await _vlc?.seekTo(position);
+    value = value.copyWith(position: position);
   }
 
   Future<void> setPlaybackSpeed(double speed) async {
-    if (!value.isInitialized || _disposed) return;
-    await _player.setRate(speed);
-    _update(playbackSpeed: speed);
+    if (_disposed) return;
+    await _vlc?.setPlaybackSpeed(speed);
+    value = value.copyWith(playbackSpeed: speed);
   }
 
   Future<void> setVolume(double volume) async {
     if (_disposed) return;
-    final clamped = volume.clamp(0, 100).toDouble();
-    await _player.setVolume(clamped);
-    _update(volume: clamped);
+    final clamped = volume.clamp(0, 100).toInt();
+    await _vlc?.setVolume(clamped);
+    value = value.copyWith(volume: clamped.toDouble());
   }
 
-  /// 渲染视频画面。样式与原来的 Chewie(showControls: false) 保持一致：
-  /// 黑色填充、无内置控制条、由页面自定义控件覆盖。
+  /// 渲染视频画面。加载中/缓冲时显示 loading.gif。
   Widget buildView({BoxFit fit = BoxFit.contain, double? aspectRatio}) {
     var ratio = aspectRatio ?? value.aspectRatio;
     if (!ratio.isFinite || ratio <= 0) ratio = 16 / 9;
-    final vc = _ensureVideoController();
-    return Video(
-      controller: vc,
-      controls: NoVideoControls,
-      fit: fit,
-      aspectRatio: ratio,
-      fill: const Color(0xFF000000),
-      wakelock: false,
+    final controller = _vlc;
+    final loading = Center(
+      child: Image.asset(
+        'assets/image/loading.gif',
+        width: 72,
+        height: 72,
+        fit: BoxFit.contain,
+      ),
+    );
+    if (controller == null) {
+      return AspectRatio(
+        aspectRatio: ratio,
+        child: Container(color: Colors.black, child: loading),
+      );
+    }
+    return Stack(
+      alignment: Alignment.center,
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(
+          color: Colors.black,
+          child: VlcPlayer(
+            controller: controller,
+            aspectRatio: ratio,
+            placeholder: loading,
+          ),
+        ),
+        if (!value.isInitialized || value.isBuffering)
+          IgnorePointer(child: loading),
+      ],
     );
   }
 
-  /// 安全释放。媒体打开失败时 libmpv 可能仍在后台线程里挣扎，直接同步
-  /// dispose 有概率阻塞 Android 主线程，所以先 stop、短暂等待，再销毁。
   Future<void> disposeSafely() {
     final existing = _disposeFuture;
     if (existing != null) return existing;
@@ -420,25 +261,20 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
   Future<void> _disposeInternal() async {
     if (_disposed) return;
     _disposed = true;
-
-    final cancellations = _subscriptions.map((s) => s.cancel()).toList();
-    _subscriptions.clear();
-    await Future.wait(cancellations, eagerError: false);
+    final c = _vlc;
+    _vlc = null;
+    try {
+      c?.removeListener(_onVlcChanged);
+    } catch (_) {}
+    try {
+      await c?.stop();
+    } catch (_) {}
+    try {
+      await c?.dispose();
+    } catch (_) {}
     if (!_completedController.isClosed) {
       await _completedController.close();
     }
-
-    try {
-      await _player.stop().timeout(const Duration(milliseconds: 300));
-    } catch (_) {}
-    await Future.delayed(const Duration(milliseconds: 200));
-
-    try {
-      await _player.dispose().timeout(const Duration(seconds: 3));
-    } catch (e) {
-      appLog('释放 media_kit Player 失败: $e');
-    }
-    super.dispose();
   }
 
   @override
@@ -446,6 +282,4 @@ class MediaKitVideoController extends ValueNotifier<PlayerValue> {
     unawaited(disposeSafely());
     super.dispose();
   }
-
-  String get currentUrl => _currentUrl;
 }

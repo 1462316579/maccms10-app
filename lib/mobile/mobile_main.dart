@@ -4,7 +4,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
 
 import 'app.dart';
 import 'core/session.dart';
@@ -16,13 +15,6 @@ import 'widgets/default_avatar_image.dart';
 /// 移动端启动入口，由根目录 `lib/main.dart` 在 Android / iOS 上调用。
 Future<void> runMobileApp() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // MediaKit 插件注册是同步的，先完成，再渲染首帧。
-  try {
-    MediaKit.ensureInitialized();
-  } catch (e, st) {
-    appLog('MediaKit init failed: $e\n$st');
-  }
 
   final platformDark =
       WidgetsBinding.instance.platformDispatcher.platformBrightness ==
